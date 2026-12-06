@@ -5,7 +5,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from risk_scoring import catalogue, predictor
+from risk_scoring import catalogue
 
 pytest.importorskip("streamlit")
 
@@ -14,15 +14,53 @@ from streamlit.testing.v1 import AppTest  # noqa: E402
 SUB04 = Path(__file__).resolve().parents[1]
 APP = SUB04 / "app" / "app.py"
 DATA_CSV = SUB04 / "data" / "processed" / "training_v12_dose.csv"
+DEMO_CSV = SUB04 / "data" / "catalogue" / "demo_catalogue.csv"
 
-# A test star with one planet: label High, dose class High, model class Medium.
+# The eight columns of the demo catalogue file, in the order of the file.
+CATALOGUE_COLUMNS = [
+    "star_id",
+    "planet",
+    "koi_sma",
+    "flare_rate_month",
+    "flare_rate_all",
+    "max_logE",
+    "Teff",
+    "cme_prob",
+]
+
+# A test star with one planet.
 ONE_PLANET = "KIC5436161"
 # A test star with two planets.
 TWO_PLANETS = "KIC10670119"
-# A test star where the dose class (High) differs from the model class (Medium).
-DOSE_CLASS = "TIC422655579"
 # A star of the training split, so it is not in the catalogue.
 TRAIN_ONLY = "KIC10000941"
+
+
+def test_the_demo_catalogue_file_has_the_eight_columns_and_the_test_rows():
+    frame = pd.read_csv(DEMO_CSV)
+    test = pd.read_csv(DATA_CSV)
+    test = test[test["split"] == "test"][CATALOGUE_COLUMNS].reset_index(drop=True)
+
+    assert list(frame.columns) == CATALOGUE_COLUMNS
+    assert len(frame) == len(test) == 235
+    assert frame.equals(test)
+
+
+def test_the_demo_catalogue_file_has_no_label_or_dose_column():
+    frame = pd.read_csv(DEMO_CSV)
+    for column in frame.columns:
+        assert "label" not in str(column).lower()
+        assert "dose" not in str(column).lower()
+
+
+def test_a_catalogue_file_without_a_needed_column_gives_a_clear_error(tmp_path):
+    frame = pd.read_csv(DEMO_CSV).drop(columns=["max_logE"])
+    broken = tmp_path / "broken.csv"
+    frame.to_csv(broken, index=False)
+
+    with pytest.raises(ValueError) as error:
+        catalogue.load_catalogue(broken)
+    assert "max_logE" in str(error.value)
 
 
 def test_the_catalogue_holds_the_test_rows_only():
@@ -41,8 +79,6 @@ def test_a_test_star_is_found_with_its_values():
     assert len(found) == 1
     entry = found[0]
     assert entry.planet == "K04351.01"
-    assert entry.dose_class == "High"
-    assert entry.label == "High"
     assert entry.inputs["koi_sma"] == pytest.approx(0.0124)
     assert entry.inputs["Teff"] == pytest.approx(5136.0)
     assert entry.inputs["cme_prob"] == pytest.approx(0.3560476881920121)
@@ -65,28 +101,6 @@ def test_a_star_with_several_planets_gives_one_entry_per_planet():
     assert found[0].inputs["koi_sma"] == pytest.approx(0.0316)
     assert found[1].inputs["koi_sma"] == pytest.approx(0.0977)
     assert [catalogue.planet_label(entry) for entry in found] == ["Kepler-369 b", "Kepler-369 c"]
-
-
-def test_the_label_never_reaches_the_prediction(tmp_path, monkeypatch):
-    """The stored label is for display only: changing it changes nothing in the result."""
-    frame = pd.read_csv(DATA_CSV)
-    changed = tmp_path / "changed_labels.csv"
-    frame.loc[frame["star_id"] == ONE_PLANET, ["label", "label_dose"]] = "Low"
-    frame.to_csv(changed, index=False)
-
-    original = catalogue.find_star(catalogue.load_catalogue(), ONE_PLANET)[0]
-    before = predictor.predict(catalogue.raw_inputs(original))
-
-    monkeypatch.setattr(catalogue, "CATALOGUE_CSV", changed)
-    edited = catalogue.find_star(catalogue.load_catalogue(), ONE_PLANET)[0]
-    after = predictor.predict(catalogue.raw_inputs(edited))
-
-    assert original.dose_class == "High"
-    assert edited.dose_class == "Low"
-    assert before.ml_class == after.ml_class
-    assert before.formula.label == after.formula.label
-    assert before.formula.r_eff == after.formula.r_eff
-    assert before.probabilities == after.probabilities
 
 
 def _catalogue_source(at):
@@ -127,15 +141,6 @@ def test_loading_a_test_star_fills_the_inputs_and_shows_the_result():
     assert float(at.session_state["Teff"]) == pytest.approx(5136.0)
     assert at.text_input(key="koi_sma").value == "0.0124"
     assert any("MEDIUM RISK" in element.value for element in at.markdown)
-    assert any("Catalogue label (for comparison): High" in text for text in _markdowns(at))
-
-
-def test_the_catalogue_label_is_the_dose_class_and_not_the_model_class():
-    at = _catalogue_source(AppTest.from_file(str(APP), default_timeout=30).run())
-    at = _load_star(at, DOSE_CLASS)
-    assert not at.exception
-    assert any("MEDIUM RISK" in element.value for element in at.markdown)
-    assert any("Catalogue label (for comparison): High" in text for text in _markdowns(at))
 
 
 def test_a_star_with_several_planets_shows_the_planet_picker():
@@ -160,21 +165,6 @@ def test_an_unknown_star_gives_the_warning_and_fills_nothing():
     assert not any("RISK" in text for text in _markdowns(at))
 
 
-def test_an_edited_value_hides_the_catalogue_label():
-    at = _catalogue_source(AppTest.from_file(str(APP), default_timeout=30).run())
-    at = _load_star(at, ONE_PLANET)
-    assert any("Catalogue label (for comparison): High" in text for text in _markdowns(at))
-
-    at.text_input(key="koi_sma").set_value("0.05").run()
-    assert not at.exception
-    assert any("Values edited, so the catalogue label no longer applies" in text for text in _markdowns(at))
-    assert not any("Catalogue label (for comparison)" in text for text in _markdowns(at))
-
-    at.text_input(key="koi_sma").set_value("0.0124").run()
-    assert not at.exception
-    assert any("Catalogue label (for comparison): High" in text for text in _markdowns(at))
-
-
 def test_the_reset_button_clears_the_catalogue():
     at = _catalogue_source(AppTest.from_file(str(APP), default_timeout=30).run())
     at = _load_star(at, ONE_PLANET)
@@ -184,4 +174,3 @@ def test_the_reset_button_clears_the_catalogue():
     assert not at.exception
     assert at.session_state["koi_sma"] == ""
     assert at.text_input(key="future_star_id").value == ""
-    assert not any("Catalogue label (for comparison)" in text for text in _markdowns(at))

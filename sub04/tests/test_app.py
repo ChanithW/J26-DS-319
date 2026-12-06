@@ -124,3 +124,19 @@ def test_the_reset_button_clears_the_uploaded_file():
     assert not at.exception
     assert at.file_uploader[0].value is None
     assert not at.dataframe
+
+
+def test_distance_sentence_uses_reference_comparison():
+    cases = [
+        ("0.16", "is at the 0.16 AU reference"),
+        ("0.30", "is farther than the 0.16 AU reference"),
+        ("0.05", "is closer than the 0.16 AU reference"),
+    ]
+    for value, expected in cases:
+        at = AppTest.from_file(str(APP), default_timeout=30).run()
+        for name, field_value in EXAMPLE.items():
+            at.text_input(key=name).set_value(value if name == "koi_sma" else field_value)
+        at.run()
+        at.button(key="s4_score").click().run()
+        assert not at.exception
+        assert any(expected in element.value for element in at.markdown)
