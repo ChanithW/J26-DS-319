@@ -1,20 +1,12 @@
-# Shared look for every sub-topic app (identical in sub01-sub04).
+# Streamlit theme for the Sub-topic 3 app (space / stellar-flare look).
+# Streamlit reads this when the app is started from the sub03/ folder.
 [theme]
-primaryColor = "#4f46e5"
+base = "dark"
+primaryColor = "#ff8a2b"              # flare orange
+backgroundColor = "#04050d"           # deep space
+secondaryBackgroundColor = "#12152b"  # panels / inputs
+textColor = "#e8ebff"                 # starlight white
 font = "sans serif"
-baseRadius = "0.5rem"
-borderColor = "#e2e8f0"
 
-[theme.light]
-backgroundColor = "#f8fafc"
-secondaryBackgroundColor = "#ffffff"
-textColor = "#0f172a"
-linkColor = "#4338ca"
-
-[theme.dark]
-primaryColor = "#818cf8"
-backgroundColor = "#020617"
-secondaryBackgroundColor = "#0f172a"
-textColor = "#f1f5f9"
-linkColor = "#a5b4fc"
-borderColor = "#1e293b"
+[client]
+toolbarMode = "minimal"
