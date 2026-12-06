@@ -96,6 +96,7 @@ if len(res) == 0:
 else:
     show = res.copy()
     show['energy_erg'] = show.energy_erg.map(lambda e: f'{e:.1e}')
+    show = show.drop(columns=['level', 'merged'])
     st.dataframe(show, hide_index=True)
 
     pick = st.selectbox('Zoom on a flare', show.flare_id)
@@ -111,7 +112,8 @@ else:
 # ------------------------------------------------------------------ downloads / hand-offs
 st.subheader('Downloads')
 d1, d2, d3 = st.columns(3)
-d1.download_button('⬇ Flare table (CSV)', res.to_csv(index=False), 'flares.csv', 'text/csv')
+d1.download_button('⬇ Flare table (CSV)', res.drop(columns=['level', 'merged']).to_csv(index=False),
+                   'flares.csv', 'text/csv')
 d2.download_button('→ Flare cut-outs for Component 2 (CME)',
                    pl.cutouts_for_c2(res, df, star_id=up.name.rsplit('.', 1)[0]).to_csv(index=False),
                    'flare_cutouts_c2.csv', 'text/csv')
