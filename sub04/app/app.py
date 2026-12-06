@@ -161,10 +161,16 @@ def render_context(result):
     """Draw the star type and the orbital distance next to the reference distance."""
     st.subheader("Star context")
     distance = result.values["koi_sma"]
-    side = "closer" if distance < config.D_REF else "farther"
+    ref = config.D_REF
+    if abs(distance - ref) < 0.005:
+        comparison = "at the {0} AU reference".format(ref)
+    elif distance > ref:
+        comparison = "farther than the {0} AU reference".format(ref)
+    else:
+        comparison = "closer than the {0} AU reference".format(ref)
     st.markdown(
-        "{0} dwarf (type {1}). Orbital distance {2} AU is {3} than the {4} AU reference.".format(
-            result.star_type_letter, result.star_type, distance, side, config.D_REF
+        "{0} dwarf (type {1}). Orbital distance {2} AU is {3}.".format(
+            result.star_type_letter, result.star_type, distance, comparison
         )
     )
 
